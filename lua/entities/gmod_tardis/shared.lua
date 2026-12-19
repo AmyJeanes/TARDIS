@@ -140,6 +140,7 @@ local hooks={}
 ---@overload fun(self: gmod_tardis, name: "ShouldFailMat", id: string, func: fun(self: gmod_tardis, pos: Vector?, ang: Angle?, ...))
 ---@overload fun(self: gmod_tardis, name: "ShouldForceDemat", id: string, func: fun(self: gmod_tardis, pos: Vector?, ang: Angle?, ...))
 ---@overload fun(self: gmod_tardis, name: "ShouldNotAllowFalling", id: string, func: fun(self: gmod_tardis, ...))
+---@overload fun(self: gmod_tardis, name: "ShouldNotDrawLamps", id: string, func: fun(self: gmod_tardis, ...))
 ---@overload fun(self: gmod_tardis, name: "ShouldNotDrawProjectedLight", id: string, func: fun(self: gmod_tardis, ...))
 ---@overload fun(self: gmod_tardis, name: "ShouldNotPlayLandingSound", id: string, func: fun(self: gmod_tardis, ...))
 ---@overload fun(self: gmod_tardis, name: "ShouldNotPulseLight", id: string, func: fun(self: gmod_tardis, ...))
