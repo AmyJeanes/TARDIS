@@ -36,7 +36,7 @@ function Get-AITranslation {
     "Do not put a full stop at the end of your response unless the original phrase had one. "
 
     $body = @{
-        model = "gpt-4.1"
+        model = "gpt-6.2-sol"
         input = @(
             @{
                 role    = "user"
