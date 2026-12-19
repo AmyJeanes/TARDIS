@@ -8,28 +8,19 @@ if SERVER then
         local total_skins = entity:SkinCount()
         if total_skins <= 0 then return end
 
-        local chosen_skin = math.random(total_skins)
         local excluded = entity.metadata.Exterior.ExcludedSkins
-        local winter = entity.metadata.Exterior.WinterSkins
-        local winter_ok = TARDIS:GetSetting("winter_skins", entity)
+        local winter = not TARDIS:GetSetting("winter_skins", entity) and entity.metadata.Exterior.WinterSkins
 
-        ---@param skin integer
-        local function cannot_use_skin(skin)
-            local is_excluded = table.HasValue(excluded, skin)
-            return is_excluded or (not winter_ok and winter and table.HasValue(winter, skin) )
-        end
-
-        if excluded then
-            local attempts = 1
-            while cannot_use_skin(chosen_skin) and attempts < 30 do
-                chosen_skin = math.random(total_skins)
-                attempts = attempts + 1
+        -- Skins count from 0; with every skin excluded the default skin 0 is used.
+        local allowed = {} ---@type integer[]
+        for skin = 0, total_skins - 1 do
+            if not (excluded and table.HasValue(excluded, skin)) and not (winter and table.HasValue(winter, skin)) then
+                allowed[#allowed + 1] = skin
             end
         end
-        if not excluded or not table.HasValue(excluded, chosen_skin) then
-            entity:SetSkin(chosen_skin)
-            entity:SetData("intdoor_skin_needs_update", true, true)
-        end
+
+        entity:SetSkin(#allowed > 0 and allowed[math.random(#allowed)] or 0)
+        entity:SetData("intdoor_skin_needs_update", true, true)
     end
 
     ---@api
