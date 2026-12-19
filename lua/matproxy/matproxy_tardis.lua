@@ -454,7 +454,7 @@ local travel_pulse_scratch = Vector()
 local function matproxy_tardis_travel_pulse_init(self, mat, values)
     self.ResultTo = values.resultvar
     self.BaseVar = values.basevar
-    self.Min = values.min or 0.25
+    self.Min = values.min or 0
     self.Max = values.max or 1
     self.Period = values.period or 1
 end
