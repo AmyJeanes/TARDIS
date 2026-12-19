@@ -18,10 +18,11 @@ matproxy.Add({
     ---@param mat IMaterial
     ---@param ent Entity?
     bind = function(self, mat, ent)
-        if not IsValid(ent) or not ent.TardisPart then return end
+        local ext = TARDIS:GetMatProxyExterior(ent)
+        if not ext then return end
 
-        local col = ent:GetData("default_int_env_color", DEFAULT_ENV_COL)
-        local power = ent.exterior and ent.exterior:GetPower()
+        local col = ext:GetData("default_int_env_color", DEFAULT_ENV_COL)
+        local power = ext:GetPower()
 
         if self.lastcol ~= col or self.lastpower ~= power then
             self.lastcol = col
@@ -51,9 +52,10 @@ matproxy.Add({
     ---@param mat IMaterial
     ---@param ent Entity?
     bind = function(self, mat, ent)
-        if not IsValid(ent) or not ent.TardisPart then return end
+        local ext = TARDIS:GetMatProxyExterior(ent)
+        if not ext then return end
 
-        local col = ent:GetData("default_int_floor_lights_color", DEFAULT_FLOOR_COL)
+        local col = ext:GetData("default_int_floor_lights_color", DEFAULT_FLOOR_COL)
 
         if self.lastcol ~= col then
             self.lastcol = col
@@ -78,9 +80,10 @@ matproxy.Add({
     ---@param mat IMaterial
     ---@param ent Entity?
     bind = function(self, mat, ent)
-        if not IsValid(ent) or not ent.TardisPart then return end
+        local ext = TARDIS:GetMatProxyExterior(ent)
+        if not ext then return end
 
-        local col = ent:GetData("default_int_rotor_color", DEFAULT_ROTOR_COL)
+        local col = ext:GetData("default_int_rotor_color", DEFAULT_ROTOR_COL)
 
         if self.lastcol ~= col then
             self.lastcol = col
@@ -105,9 +108,10 @@ matproxy.Add({
     ---@param mat IMaterial
     ---@param ent Entity?
     bind = function(self, mat, ent)
-        if not IsValid(ent) or not IsValid(ent.interior) or not ent.TardisPart then return end
+        local ext = TARDIS:GetMatProxyExterior(ent)
+        if not ext then return end
 
-        local time = ent:GetData("destination_last_toggle")
+        local time = ext:GetData("destination_last_toggle")
         local timediff = time and (RealTime() - time)
 
         if time then
@@ -134,9 +138,10 @@ matproxy.Add({
     ---@param mat IMaterial
     ---@param ent Entity?
     bind = function(self, mat, ent)
-        if not IsValid(ent) or not IsValid(ent.exterior) or not ent.TardisPart then return end
+        local ext = TARDIS:GetMatProxyExterior(ent)
+        if not ext then return end
 
-        local active = ent:GetData("default_sonic_charger_active")
+        local active = ext:GetData("default_sonic_charger_active")
 
         if active ~= self.last_active then
             self.last_active = active

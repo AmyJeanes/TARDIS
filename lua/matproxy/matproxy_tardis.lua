@@ -4,12 +4,12 @@ fallbackcol = Color(fallbackcol.r, fallbackcol.g, fallbackcol.b):ToVector()
 TARDIS.DynamicProxyVars = TARDIS.DynamicProxyVars or {}
 
 ---@class tardis_dynamic_proxy_vars
----@field LastValue Vector?
+---@field transition_value Vector?
 ---@field value_cached Vector?
 ---@field var_cached string?
 ---@field light_col Vector?
----@field light_frame number?
----@field LastColor Vector?
+---@field pulse_blend number?
+---@field frame number?
 
 -- Runs per material bind per frame, so no argument may allocate - callers
 -- seed first-use defaults on the returned table instead of passing them in.
@@ -34,6 +34,20 @@ local function getdynamicproxyvars(ent, mat, name)
         bymat[name] = vars
     end
     return vars
+end
+
+-- The exterior has no self link on the client, so it is matched by its flag.
+---@param ent Entity?
+---@return gmod_tardis?
+function TARDIS:GetMatProxyExterior(ent)
+    if not IsValid(ent) then return end
+    if ent.TardisExterior then
+        return ent --[[@as gmod_tardis]]
+    end
+    if ent.TardisInterior or ent.TardisPart then
+        local ext = ent.exterior
+        if IsValid(ext) then return ext end
+    end
 end
 
 ---@class tardis_state_texture_matproxy : MatProxyData
@@ -102,9 +116,8 @@ matproxy.Add({
     ---@param mat IMaterial
     ---@param ent Entity?
     bind = function(self, mat, ent)
-        if not IsValid(ent) or not ent.TardisPart then return end
-        local ext = ent.exterior
-        if not IsValid(ext) then return end
+        local ext = TARDIS:GetMatProxyExterior(ent)
+        if not ext then return end
 
         local s = ext:GetState()
 
@@ -173,49 +186,50 @@ end
 ---@param mat IMaterial
 ---@param ent Entity?
 local function matproxy_tardis_power_bind(self, mat, ent)
-    if not IsValid(ent) then return end
+    local ext = TARDIS:GetMatProxyExterior(ent)
+    if not ext then return end
 
-    if ent.interior then
-        ent = ent.interior
+    local on = ext:GetPower()
+    local var = on and self.on_var or self.off_var
+    if not var then return end
+
+    local dynvars = getdynamicproxyvars(ext, mat, self.name)
+    if dynvars.transition_value == nil then dynvars.transition_value = self.LastValue end
+    -- The on/off source vars are material constants, so read once per var
+    -- flip; an external write to them between flips won't be seen.
+    local cached = dynvars.value_cached
+    local value ---@type Vector
+    if cached ~= nil and dynvars.var_cached == var then
+        value = cached
+    else
+        value = mat:GetVector(var)
+        dynvars.var_cached = var
+        dynvars.value_cached = value
     end
 
-    if ent.exterior then
-        local ext = ent.exterior
-        local on = ext:GetPower()
-        local var = on and self.on_var or self.off_var
-        if not var then return end
-
-        local dynvars = getdynamicproxyvars(ext, mat, self.name)
-        if dynvars.LastValue == nil then dynvars.LastValue = self.LastValue end
-        -- The on/off source vars are material constants, so read once per var
-        -- flip; an external write to them between flips won't be seen.
-        local cached = dynvars.value_cached
-        local value ---@type Vector
-        if cached ~= nil and dynvars.var_cached == var then
-            value = cached
-        else
-            value = mat:GetVector(var)
-            dynvars.var_cached = var
-            dynvars.value_cached = value
-        end
-
-        if var ~= self.last_var or value ~= self.last_value or value ~= dynvars.LastValue then
-             -- Smoothly transition the color
-            local transition_speed = on and self.TransitionSpeedOn or self.TransitionSpeedOff
-            if transition_speed > 0 then
-                local dir = value - dynvars.LastValue
+    if var ~= self.last_var or value ~= self.last_value or value ~= dynvars.transition_value then
+        -- Smoothly transition the color
+        local transition_speed = on and self.TransitionSpeedOn or self.TransitionSpeedOff
+        if transition_speed > 0 then
+            -- A material can bind several times a frame, so the transition only advances on the first.
+            local fn = FrameNumber()
+            if dynvars.frame == fn then
+                value = dynvars.transition_value
+            else
+                dynvars.frame = fn
+                local dir = value - dynvars.transition_value
                 local dist = dir:Length()
                 if dist > 1e-6 then -- Avoids floating point errors
                     local step = math.min(dist, transition_speed * FrameTime())
-                    value = dynvars.LastValue + dir:GetNormalized() * step
+                    value = dynvars.transition_value + dir:GetNormalized() * step
                 end
             end
-
-            self.last_var = var
-            self.last_value = value
-            dynvars.LastValue = value
-            mat:SetVector(self.ResultTo, value)
         end
+
+        self.last_var = var
+        self.last_value = value
+        dynvars.transition_value = value
+        mat:SetVector(self.ResultTo, value)
     end
 end
 
@@ -251,9 +265,10 @@ matproxy.Add({
     ---@param mat IMaterial
     ---@param ent Entity?
     bind = function( self, mat, ent )
-        if not IsValid(ent) or not ent.TardisPart then return end
+        local ext = TARDIS:GetMatProxyExterior(ent)
+        if not ext then return end
 
-        local col = ent:GetData("interior_base_light_color_vec", TARDIS.color_white_vector)
+        local col = ext:GetData("interior_base_light_color_vec", TARDIS.color_white_vector)
         if col ~= self.last_col then
             self.last_col = col
             mat:SetVector(self.ResultTo, col)
@@ -276,12 +291,10 @@ matproxy.Add({
     ---@param ent Entity?
     bind = function(self, mat, ent)
         if not IsValid(ent) then return end
-        if ent.interior then
-            ent = ent.interior
-        end
-        if ent.exterior then
-            if ent.metadata.Interior.MatProxy then
-                local col = ent.metadata.Interior.MatProxy.Color1
+        local ext = TARDIS:GetMatProxyExterior(ent)
+        if ext then
+            if ext.metadata.Interior.MatProxy then
+                local col = ext.metadata.Interior.MatProxy.Color1
                 if col ~= self.last_col then
                     self.last_col = col
                     mat:SetVector(self.ResultTo, Color(col.r, col.g, col.b):ToVector())
@@ -309,12 +322,10 @@ matproxy.Add({
     ---@param ent Entity?
     bind = function(self, mat, ent)
         if not IsValid(ent) then return end
-        if ent.interior then
-            ent = ent.interior
-        end
-        if ent.exterior then
-            if ent.metadata.Interior.MatProxy then
-                local col = ent.metadata.Interior.MatProxy.Color2
+        local ext = TARDIS:GetMatProxyExterior(ent)
+        if ext then
+            if ext.metadata.Interior.MatProxy then
+                local col = ext.metadata.Interior.MatProxy.Color2
                 if col ~= self.last_col then
                     self.last_col = col
                     mat:SetVector(self.ResultTo, Color(col.r, col.g, col.b):ToVector())
@@ -342,12 +353,10 @@ matproxy.Add({
     ---@param ent Entity?
     bind = function(self, mat, ent)
         if not IsValid(ent) then return end
-        if ent.interior then
-            ent = ent.interior
-        end
-        if ent.exterior then
-            if ent.metadata.Interior.MatProxy then
-                local col = ent.metadata.Interior.MatProxy.Color3
+        local ext = TARDIS:GetMatProxyExterior(ent)
+        if ext then
+            if ext.metadata.Interior.MatProxy then
+                local col = ext.metadata.Interior.MatProxy.Color3
                 if col ~= self.last_col then
                     self.last_col = col
                     mat:SetVector(self.ResultTo, Color(col.r, col.g, col.b):ToVector())
@@ -373,26 +382,19 @@ end
 ---@param mat IMaterial
 ---@param ent Entity?
 local function matproxy_tardis_warning_bind(self, mat, ent)
-    if not IsValid(ent) then return end
+    local ext = TARDIS:GetMatProxyExterior(ent)
+    if not ext then return end
 
-    if ent.interior then
-        ent = ent.interior
+    local var = ext:GetWarning() and self.on_var or self.off_var
+    if not var then return end
+
+    local value = mat:GetVector(var)
+
+    if var ~= self.last_var or value ~= self.last_value then
+        self.last_var = var
+        self.last_value = value
+        mat:SetVector(self.ResultTo, value)
     end
-
-    if ent.exterior then
-        local ext = ent.exterior
-        local var = ext:GetWarning() and self.on_var or self.off_var
-        if not var then return end
-
-        local value = mat:GetVector(var)
-
-        if var ~= self.last_var or value ~= self.last_value then
-            self.last_var = var
-            self.last_value = value
-            mat:SetVector(self.ResultTo, value)
-        end
-    end
-
 end
 
 matproxy.Add({
@@ -415,7 +417,7 @@ end
 ---@param mat IMaterial
 ---@param ent Entity?
 local function matproxy_tardis_HDR_bind(self, mat, ent)
-    if not IsValid(ent) or not IsValid(ent.exterior) or not ent.TardisPart then return end
+    if not TARDIS:GetMatProxyExterior(ent) then return end
 
     local var = TARDIS.IsHDREnabled() and self.on_var or self.off_var
     if not var then return end
@@ -436,12 +438,80 @@ matproxy.Add({
     bind = matproxy_tardis_HDR_bind,
 })
 
+---@class tardis_travel_pulse_matproxy : MatProxyData
+---@field ResultTo string
+---@field BaseVar string
+---@field Min number
+---@field Max number
+---@field Period number
+
+-- SetVector copies, so one scratch vector serves every bind without allocating.
+local travel_pulse_scratch = Vector()
+
+---@param self tardis_travel_pulse_matproxy
+---@param mat IMaterial
+---@param values table
+local function matproxy_tardis_travel_pulse_init(self, mat, values)
+    self.ResultTo = values.resultvar
+    self.BaseVar = values.basevar
+    self.Min = values.min or 0.25
+    self.Max = values.max or 1
+    self.Period = values.period or 1
+end
+
+---@param self tardis_travel_pulse_matproxy
+---@param mat IMaterial
+---@param ent Entity?
+local function matproxy_tardis_travel_pulse_bind(self, mat, ent)
+    local ext = TARDIS:GetMatProxyExterior(ent)
+    if not ext then return end
+
+    local dynvars = getdynamicproxyvars(ext, mat, self.name)
+
+    -- A material can bind several times a frame, so the fade only advances on the first.
+    local fn = FrameNumber()
+    if dynvars.frame ~= fn then
+        dynvars.frame = fn
+
+        -- Fade in and out over one pulse.
+        local blend = dynvars.pulse_blend or 0
+        local step = FrameTime() / self.Period
+        blend = ext:IsTravelling() and math.min(blend + step, 1) or math.max(blend - step, 0)
+        dynvars.pulse_blend = blend
+    end
+
+    -- Read every bind so an earlier proxy (e.g. TARDIS_Power) can feed basevar.
+    travel_pulse_scratch:Set(mat:GetVector(self.BaseVar))
+
+    local blend = dynvars.pulse_blend or 0
+    if blend > 0 then
+        local wave = 0.5 + 0.5 * math.cos(CurTime() / self.Period * 2 * math.pi)
+        local pulse = self.Min + (self.Max - self.Min) * wave
+        travel_pulse_scratch:Mul(1 + (pulse - 1) * blend)
+    end
+
+    -- The material is shared by every TARDIS, so write each bind rather than on change.
+    mat:SetVector(self.ResultTo, travel_pulse_scratch)
+end
+
+matproxy.Add({
+    name = "TARDIS_TravelPulse",
+    init = matproxy_tardis_travel_pulse_init,
+    bind = matproxy_tardis_travel_pulse_bind,
+})
+
+-- A material can hold only one instance of each proxy name.
+matproxy.Add({
+    name = "TARDIS_TravelPulse2",
+    init = matproxy_tardis_travel_pulse_init,
+    bind = matproxy_tardis_travel_pulse_bind,
+})
+
 local vortexfallbackcol = Color(0, 0, 0) -- Uses black if no custom colour is set since that can fit for any tardis
 
 ---@class tardis_dynamic_light_matproxy : MatProxyData
 ---@field ResultTo string
 ---@field DefaultColor Vector
----@field LastColor Vector
 ---@field TransitionSpeed number
 ---@field last_vortex_col Color?
 ---@field vortex_vec Vector
@@ -455,7 +525,6 @@ matproxy.Add({
     init = function(self, mat, values)
         self.ResultTo = values.resultvar
         self.DefaultColor = mat:GetVector(values.defaultcolor)
-        self.LastColor = self.DefaultColor
         self.TransitionSpeed = values.transitionspeed or 0
     end,
 
@@ -464,9 +533,10 @@ matproxy.Add({
     ---@param ent Entity?
     bind = function(self, mat, ent)
         if not IsValid(ent) then return end
-        if ent.TardisPart and ent.InteriorPart then
-            local ext = ent.exterior
-            if not IsValid(ext) then return end
+        -- Only the inside of the TARDIS looks out onto the exterior's surroundings.
+        local inside = ent.TardisInterior or (ent.TardisPart and ent.InteriorPart)
+        local ext = inside and TARDIS:GetMatProxyExterior(ent)
+        if ext then
             local vortexcol = vortexfallbackcol
             if ext.metadata.Interior.MatProxy and ext.metadata.Interior.MatProxy.VortexColor then -- Making sure a vortex colour is set in the first place since people tend to re-use door on multiple tardises
                 vortexcol = ext.metadata.Interior.MatProxy.VortexColor
@@ -476,33 +546,33 @@ matproxy.Add({
                 self.vortex_vec = Color(vortexcol.r, vortexcol.g, vortexcol.b):ToVector()*2.5
             end
             local dynvars = getdynamicproxyvars(ext, mat, self.name)
-            -- Sample the engine lighting query once per frame, not per bind.
+            -- A material can bind several times a frame, so the colour is worked out on the first.
             local fn = FrameNumber()
             local col = dynvars.light_col
-            if dynvars.light_frame ~= fn or col == nil then
+            if dynvars.frame ~= fn or col == nil then
+                dynvars.frame = fn
                 col = render.ComputeLighting((ext:GetPos()+Vector(0, 0, 80)),ext:GetForward()) -- Gets the lighting from the perspective of the doors
-                dynvars.light_frame = fn
-                dynvars.light_col = col
-            end
-            if ext:GetData("teleport") or ext:GetData("vortex") then
-                local exterioralpha = (ext:GetData("alpha",255)/255)
-                local exterioralphainvert = ((exterioralpha - 1)*-1)
-                col = ((col*exterioralpha) + (self.vortex_vec*exterioralphainvert)) -- Essentially calculates how dematerialised it is and fades the colour accordingly
-            end
-
-            -- Smoothly transition the color
-            if self.TransitionSpeed > 0 then
-                if dynvars.LastColor == nil then dynvars.LastColor = self.DefaultColor end
-                if col ~= dynvars.LastColor then
-                    local dir  = col - dynvars.LastColor
-                    -- glua_ls upstream: infer-unknown false-positive; the type annotation only asserts the already-correct type -- https://github.com/Pollux12/gmod-glua-ls/issues/84
-                    local dist = dir:Length() ---@type number
-                    if dist > 1e-6 then -- Avoids floating point errors
-                        local step = math.min(dist, self.TransitionSpeed * FrameTime())
-                        col = dynvars.LastColor + dir:GetNormalized() * step
-                    end
+                if ext:GetData("teleport") or ext:GetData("vortex") then
+                    local exterioralpha = (ext:GetData("alpha",255)/255)
+                    local exterioralphainvert = ((exterioralpha - 1)*-1)
+                    col = ((col*exterioralpha) + (self.vortex_vec*exterioralphainvert)) -- Essentially calculates how dematerialised it is and fades the colour accordingly
                 end
-                dynvars.LastColor = col
+
+                -- Smoothly transition the color
+                if self.TransitionSpeed > 0 then
+                    if dynvars.transition_value == nil then dynvars.transition_value = self.DefaultColor end
+                    if col ~= dynvars.transition_value then
+                        local dir  = col - dynvars.transition_value
+                        -- glua_ls upstream: infer-unknown false-positive; the type annotation only asserts the already-correct type -- https://github.com/Pollux12/gmod-glua-ls/issues/84
+                        local dist = dir:Length() ---@type number
+                        if dist > 1e-6 then -- Avoids floating point errors
+                            local step = math.min(dist, self.TransitionSpeed * FrameTime())
+                            col = dynvars.transition_value + dir:GetNormalized() * step
+                        end
+                    end
+                    dynvars.transition_value = col
+                end
+                dynvars.light_col = col
             end
             mat:SetVector(self.ResultTo, col)
         else
@@ -520,7 +590,6 @@ matproxy.Add({
     init = function(self, mat, values)
         self.ResultTo = values.resultvar
         self.DefaultColor = mat:GetVector(values.defaultcolor)
-        self.LastColor = self.DefaultColor
         self.TransitionSpeed = values.transitionspeed or 2
     end,
 
@@ -529,11 +598,8 @@ matproxy.Add({
     ---@param ent Entity?
     bind = function(self, mat, ent)
         if not IsValid(ent) then return end
-        if ent.interior then
-            ent = ent.interior
-        end
-        if ent.exterior then
-            local ext = ent.exterior
+        local ext = TARDIS:GetMatProxyExterior(ent)
+        if ext then
             local vortexcol = vortexfallbackcol
             if ext.metadata.Interior.MatProxy and ext.metadata.Interior.MatProxy.VortexColor then -- Making sure a vortex colour is set in the first place since people tend to re-use door on multiple tardises
                 vortexcol = ext.metadata.Interior.MatProxy.VortexColor
@@ -543,33 +609,33 @@ matproxy.Add({
                 self.vortex_vec = Color(vortexcol.r, vortexcol.g, vortexcol.b):ToVector()*2.5
             end
             local dynvars = getdynamicproxyvars(ext, mat, self.name)
-            -- Sample the engine lighting query once per frame, not per bind.
+            -- A material can bind several times a frame, so the colour is worked out on the first.
             local fn = FrameNumber()
             local col = dynvars.light_col
-            if dynvars.light_frame ~= fn or col == nil then
+            if dynvars.frame ~= fn or col == nil then
+                dynvars.frame = fn
                 col = render.ComputeLighting((ext:GetPos()+Vector(0, 0, 10)),Vector(0, 0, 1)) -- Gets the lighting from near the origin of the tardis
-                dynvars.light_frame = fn
-                dynvars.light_col = col
-            end
-            if ext:GetData("teleport") or ext:GetData("vortex") then
-                local exterioralpha = (ext:GetData("alpha",255)/255)
-                local exterioralphainvert = ((exterioralpha - 1)*-1)
-                col = ((col*exterioralpha) + (self.vortex_vec*exterioralphainvert)) -- Essentially calculates how dematerialised it is and fades the colour accordingly
-            end
-
-            -- Smoothly transition the color
-            if self.TransitionSpeed > 0 then
-                if dynvars.LastColor == nil then dynvars.LastColor = self.DefaultColor end
-                if col ~= dynvars.LastColor then
-                    local dir  = col - dynvars.LastColor
-                    -- glua_ls upstream: infer-unknown false-positive; the type annotation only asserts the already-correct type -- https://github.com/Pollux12/gmod-glua-ls/issues/84
-                    local dist = dir:Length() ---@type number
-                    if dist > 1e-6 then -- Avoids floating point errors
-                        local step = math.min(dist, self.TransitionSpeed * FrameTime())
-                        col = dynvars.LastColor + dir:GetNormalized() * step
-                    end
+                if ext:GetData("teleport") or ext:GetData("vortex") then
+                    local exterioralpha = (ext:GetData("alpha",255)/255)
+                    local exterioralphainvert = ((exterioralpha - 1)*-1)
+                    col = ((col*exterioralpha) + (self.vortex_vec*exterioralphainvert)) -- Essentially calculates how dematerialised it is and fades the colour accordingly
                 end
-                dynvars.LastColor = col
+
+                -- Smoothly transition the color
+                if self.TransitionSpeed > 0 then
+                    if dynvars.transition_value == nil then dynvars.transition_value = self.DefaultColor end
+                    if col ~= dynvars.transition_value then
+                        local dir  = col - dynvars.transition_value
+                        -- glua_ls upstream: infer-unknown false-positive; the type annotation only asserts the already-correct type -- https://github.com/Pollux12/gmod-glua-ls/issues/84
+                        local dist = dir:Length() ---@type number
+                        if dist > 1e-6 then -- Avoids floating point errors
+                            local step = math.min(dist, self.TransitionSpeed * FrameTime())
+                            col = dynvars.transition_value + dir:GetNormalized() * step
+                        end
+                    end
+                    dynvars.transition_value = col
+                end
+                dynvars.light_col = col
             end
             mat:SetVector(self.ResultTo, col)
         else
@@ -593,18 +659,18 @@ matproxy.Add(
     ---@param ent Entity?
     bind    =   function( self, mat, ent )
 
-        if not IsValid( ent ) then return end
-        if not ent.metadata then return end
+        local ext = TARDIS:GetMatProxyExterior(ent)
+        if not ext or not ext.metadata then return end
 
-        local light = ent.metadata.Exterior.Light
+        local light = ext.metadata.Exterior.Light
         if not light then return end
 
         local col = light.color
-        if ent:GetData("warning") and light.warncolor ~= nil then
+        if ext:GetData("warning") and light.warncolor ~= nil then
             col = light.warncolor
         end
-        if TARDIS:GetSetting("extlight-override-color", ent) then
-            col = TARDIS:GetSetting("extlight-color", ent)
+        if TARDIS:GetSetting("extlight-override-color", ext) then
+            col = TARDIS:GetSetting("extlight-color", ext)
         end
 
         if not col then return end
