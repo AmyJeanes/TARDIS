@@ -33,7 +33,7 @@ TARDIS:AddSetting({
 
     option=true,
     section=SETTING_SECTION,
-    name="Lamps",
+    name="InteriorExteriorLamps",
 })
 
 TARDIS:AddSetting({

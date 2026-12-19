@@ -42,6 +42,7 @@ CreateBoolDebugConVar("debug_chat", "TARDIS - print debug to chat as well")
 CreateBoolDebugConVar("debug_textures", "TARDIS - print the texture list in TextureSet format")
 CreateBoolDebugConVar("debug_tips", "TARDIS - generate tip code when using the part")
 CreateBoolDebugConVar("debug_tips_show_all", "TARDIS - show all existing tips (not depending on their text)")
+CreateBoolDebugConVar("debug_lamps", "TARDIS - spawn editable stand-ins for interior and exterior lamps")
 
 concommand.Add("tardis2_debug_tips_print", function(ply,cmd,args)
     local int = ply:GetTardisInterior()

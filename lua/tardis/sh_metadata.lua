@@ -77,6 +77,7 @@ CreateConVar("tardis2_selected_interior", "", {FCVAR_REPLICATED}, "TARDIS - sele
 ---@field Fallback tardis_exterior_fallback
 ---@field Light tardis_exterior_light
 ---@field ProjectedLight tardis_projected_light
+---@field Lamps tardis_lamp[]?
 ---@field Sounds tardis_exterior_sound_metadata
 ---@field Chameleon tardis_chameleon
 ---@field LockedDoor tardis_locked_door
@@ -432,6 +433,8 @@ CreateConVar("tardis2_selected_interior", "", {FCVAR_REPLICATED}, "TARDIS - sele
 ---@field color Color
 ---@field texture string?
 ---@field fov number?
+---@field horizfov number? Shadows only line up when this matches `vertfov`
+---@field vertfov number? Shadows only line up when this matches `horizfov`
 ---@field distance number?
 ---@field brightness number?
 ---@field ang Angle?
