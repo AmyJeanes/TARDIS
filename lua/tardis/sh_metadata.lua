@@ -57,6 +57,7 @@ CreateConVar("tardis2_selected_interior", "", {FCVAR_REPLICATED}, "TARDIS - sele
 ---@field CustomHooks { [1]: string|table<string, boolean>, [2]: function }[]?
 ---@field RequireLightOverride boolean?
 ---@field RequireHighModelDetail boolean?
+---@field RequireHighShadowDetail boolean?
 ---@field BreakdownEffectPos Vector?
 ---@field Sequences string?
 ---@field PortalNoCollide boolean?

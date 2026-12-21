@@ -33,9 +33,20 @@ TARDIS:AddSetting({
     option = false,
 })
 
--- "Don't Show Again" button (cl_prompts.lua)
+-- "Don't Show Again" button for lighting override prompt (cl_prompts.lua)
 TARDIS:AddSetting({
     id="light_override_prompt_noshow",
+    type="bool",
+    value=false,
+
+    class="local",
+
+    option = false,
+})
+
+-- "Don't Show Again" button for shadow detail prompt (cl_prompts.lua)
+TARDIS:AddSetting({
+    id="shadow_detail_prompt_noshow",
     type="bool",
     value=false,
 
