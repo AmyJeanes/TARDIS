@@ -1,5 +1,8 @@
 -- Prompts
 
+---@param text string
+---@param yes_func fun()?
+---@param no_func fun(dontask: boolean)?
 local function query_dontask(text, yes_func, no_func)
     local window = vgui.Create("DFrame")
     window:SetTitle(TARDIS:GetPhrase("Common.TARDIS"))
@@ -55,6 +58,7 @@ local function query_dontask(text, yes_func, no_func)
     buttonDontAsk:SizeToContents()
     buttonDontAsk:SetTall(20)
     buttonDontAsk:SetWide(buttonDontAsk:GetWide() + 20)
+    ---@param val boolean
     buttonDontAsk.OnChange = function(_, val) dontask = val end
     buttonDontAsk:SetPos(x, 5)
     x = x + buttonDontAsk:GetWide() + 5
