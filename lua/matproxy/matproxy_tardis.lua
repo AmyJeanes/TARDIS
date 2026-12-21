@@ -36,18 +36,17 @@ local function getdynamicproxyvars(ent, mat, name)
     return vars
 end
 
--- The exterior has no self link on the client, so it is matched by its flag.
 ---@param ent Entity?
 ---@return gmod_tardis?
 function TARDIS:GetMatProxyExterior(ent)
     if not IsValid(ent) then return end
+    local ext
     if ent.TardisExterior then
-        return ent --[[@as gmod_tardis]]
+        ext = ent --[[@as gmod_tardis]]
+    elseif ent.TardisInterior or ent.TardisPart then
+        ext = ent.exterior
     end
-    if ent.TardisInterior or ent.TardisPart then
-        local ext = ent.exterior
-        if IsValid(ext) then return ext end
-    end
+    if IsValid(ext) and ext._init then return ext end
 end
 
 ---@class tardis_state_texture_matproxy : MatProxyData
