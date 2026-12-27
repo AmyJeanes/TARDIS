@@ -320,6 +320,9 @@ ENT:AddHook("Think","breakdown-effects", function(self)
             if showeffects then self:InteriorExplosion() end
             self:SetData("interior-lights-blinking", false, true)
         end
+    elseif self:GetData("interior-lights-blinking", false) then
+        -- a forced HADS demat ends before the timed reset above is reached
+        self:SetData("interior-lights-blinking", false, true)
     end
 end)
 
